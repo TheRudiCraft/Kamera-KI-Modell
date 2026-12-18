@@ -39,21 +39,22 @@ async def main():
     if not failing:
         return
     from coremltools.models.ml_program.experimental.debugging_utils import MLModelValidator
-    validator = MLModelValidator(model=model, compute_unit=ct.ComputeUnit.CPU_ONLY)
-    for (r, c), tile in failing[:2]:
-        print(f"Suche NaN-Quelle für Kachel {r}/{c}", flush=True)
+    validator = MLModelValidator(model=model, compute_units=ct.ComputeUnit.CPU_ONLY)
+    for (r, c), tile in failing[:1]:
+        print(f"Suche Quelle für Kachel {r}/{c}", flush=True)
         try:
-            ops = await validator.find_failing_ops_with_nan_output(inputs={"image": tile})
-            for op in ops[:10]:
-                print("  NaN:", op, flush=True)
+            ops = await validator.find_failing_ops(
+                inputs={"image": tile},
+                validate_output=lambda op, out: bool(np.isfinite(np.asarray(out, dtype=np.float32)).all()),
+            )
+            print(f"  {len(ops)} Quell-Operationen", flush=True)
+            for op in ops[:15]:
+                outs = [o.name for o in op.outputs]
+                ins = {k: [a.name for a in v.arguments] for k, v in op.inputs.items()}
+                print(f"  Quelle: {op.type} -> {outs} aus {ins}", flush=True)
         except Exception as e:
-            print("  NaN-Suche Fehler:", repr(e), flush=True)
-        try:
-            ops = await validator.find_failing_ops_with_infinite_output(inputs={"image": tile})
-            for op in ops[:10]:
-                print("  Unendlich:", op, flush=True)
-        except Exception as e:
-            print("  Unendlich-Suche Fehler:", repr(e), flush=True)
+            import traceback
+            traceback.print_exc()
 
 
 if __name__ == "__main__":
