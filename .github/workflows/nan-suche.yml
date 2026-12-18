@@ -1,0 +1,37 @@
+name: NaN-Suche AdcSR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  suchen:
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [pal6, int8]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pakete installieren
+        run: python -m pip install --quiet "numpy<2.3" coremltools==9.0 pillow
+
+      - name: Modell holen
+        run: |
+          mkdir -p m.mlpackage/Data/com.apple.CoreML/weights
+          base=https://github.com/TheRudiCraft/Kamera-KI-Modell/releases/download/gen-adcsr-${{ matrix.variante }}
+          curl -sSfL "$base/Manifest.json" -o m.mlpackage/Manifest.json
+          curl -sSfL "$base/model.mlmodel" -o m.mlpackage/Data/com.apple.CoreML/model.mlmodel
+          curl -sSfL "$base/weight.bin" -o m.mlpackage/Data/com.apple.CoreML/weights/weight.bin
+
+      - name: Kacheln prüfen und NaN-Quelle suchen
+        run: python scripts/nan_suche.py m.mlpackage testdaten/selbsttest-eingang.jpg
