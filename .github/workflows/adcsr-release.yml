@@ -2,10 +2,18 @@ name: AdcSR veröffentlichen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/adcsr-release.yml
+    inputs:
+      run_id:
+        description: Lauf von "AdcSR umwandeln und prüfen"
+        required: true
+      tag_suffix:
+        description: Anhang am Release-Namen, z. B. -2
+        required: false
+        default: ""
+      notiz:
+        description: Zusatz für die Beschreibung
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -23,14 +31,14 @@ jobs:
         with:
           name: adcsr-${{ matrix.variante }}
           path: paket.mlpackage
-          run-id: 45814961520
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
 
       - uses: actions/download-artifact@v4
         with:
           name: adcsr-ergebnis-${{ matrix.variante }}
           path: ergebnis
-          run-id: 45814961520
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
 
       - name: Dateien vorbereiten
@@ -41,12 +49,12 @@ jobs:
           cp paket.mlpackage/Data/com.apple.CoreML/weights/weight.bin out/weight.bin
           cp ergebnis/coreml_cpu.png out/kontrolle.png
           ls -l out
-          printf 'AdcSR (Adversarial Diffusion Compression, CVPR 2025, Apache 2.0), Variante ${{ matrix.variante }}. Eingang 128x128 Bild, Ausgang 512x512 (4x). PSNR gegen PyTorch-Original auf dem Testbild: pal6 31.4 dB, int8 33.1 dB, fp16 33.2 dB. Basis Stable Diffusion 2.1 base (CreativeML Open RAIL++-M), mit kalibrierten überlaufsicheren Normierungen für fp16. Wird von der Kamera-App geladen.\n' > body.txt
+          printf 'AdcSR (Adversarial Diffusion Compression, CVPR 2025, Apache 2.0), Variante ${{ matrix.variante }}. Eingang 128x128 Bild, Ausgang 512x512 (4x). Basis Stable Diffusion 2.1 base (CreativeML Open RAIL++-M), mit kalibrierten überlaufsicheren Normierungen für fp16. ${{ inputs.notiz }} Wird von der Kamera-App geladen.\n' > body.txt
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: gen-adcsr-${{ matrix.variante }}
-          name: AdcSR (${{ matrix.variante }})
+          tag_name: gen-adcsr-${{ matrix.variante }}${{ inputs.tag_suffix }}
+          name: AdcSR (${{ matrix.variante }}${{ inputs.tag_suffix }})
           body_path: body.txt
           overwrite_files: true
           make_latest: false
