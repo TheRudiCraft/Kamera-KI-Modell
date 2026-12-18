@@ -84,8 +84,12 @@ jobs:
           python - <<'EOF'
           import coremltools as ct
           model = ct.models.MLModel("fp16.mlpackage", skip_model_load=True)
-          cfg = ct.optimize.coreml.OpPalettizerConfig(
-              mode="kmeans", nbits=6, granularity="per_grouped_channel", group_size=16, weight_threshold=2048)
+          args = dict(mode="kmeans", nbits=6, granularity="per_grouped_channel", group_size=16, weight_threshold=2048)
+          try:
+              cfg = ct.optimize.coreml.OpPalettizerConfig(num_kmeans_workers=4, **args)
+              print("kmeans mit 4 Prozessen")
+          except TypeError:
+              cfg = ct.optimize.coreml.OpPalettizerConfig(**args)
           out = ct.optimize.coreml.palettize_weights(model, ct.optimize.coreml.OptimizationConfig(global_config=cfg))
           out.save("pal6.mlpackage")
           EOF
@@ -97,13 +101,13 @@ jobs:
           path: pal6.mlpackage
 
   pruefen:
-    needs: [umwandeln, palettieren]
+    needs: umwandeln
     runs-on: macos-15
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        variante: [fp16, int8, pal6]
+        variante: [fp16, int8]
     steps:
       - uses: actions/checkout@v4
 
@@ -127,8 +131,47 @@ jobs:
       - name: Mit Core ML rechnen
         run: python scripts/test_coreml.py ${{ matrix.variante }}.mlpackage referenz ergebnis cpu
 
+      - name: Alle Testkacheln
+        run: python scripts/test_kacheln.py ${{ matrix.variante }}.mlpackage referenz ergebnis/kacheln
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: adcsr-ergebnis-${{ matrix.variante }}
+          path: ergebnis
+
+  pruefen-pal6:
+    needs: [umwandeln, palettieren]
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: adcsr-referenz
+          path: referenz
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: adcsr-pal6
+          path: pal6.mlpackage
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pakete installieren
+        run: python -m pip install --quiet "numpy<2.3" coremltools==9.0 pillow
+
+      - name: Mit Core ML rechnen
+        run: python scripts/test_coreml.py pal6.mlpackage referenz ergebnis cpu
+
+      - name: Alle Testkacheln
+        run: python scripts/test_kacheln.py pal6.mlpackage referenz ergebnis/kacheln
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adcsr-ergebnis-pal6
           path: ergebnis
