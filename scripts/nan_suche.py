@@ -46,6 +46,7 @@ async def main():
             ops = await validator.find_failing_ops(
                 inputs={"image": tile},
                 validate_output=lambda op, out: bool(np.isfinite(np.asarray(out, dtype=np.float32)).all()),
+                output_names=["y_cast_fp16"],
             )
             print(f"  {len(ops)} Quell-Operationen", flush=True)
             for op in ops[:15]:
