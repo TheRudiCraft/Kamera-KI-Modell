@@ -241,8 +241,13 @@ def main():
     ks = calibrate_norm_scales(model, calibration_samples() + [t for _, t in samples[-len(tiles):]])
     print("überlaufsichere Normierungen:", safe_fp16.make_norms_safe(model, ks))
     attention = 0
-    for module in model.modules():
+    for name, module in model.named_modules():
         if hasattr(module, "set_processor"):
+            head_dim = module.to_k.out_features // module.heads
+            exact = head_dim ** -0.5
+            if abs(exact - float(module.scale)) > 1e-9:
+                print(f"Attention-Skala {name}: {float(module.scale):.4f} auf {exact:.4f} (Köpfe {module.heads}, Kopfgröße {head_dim})", flush=True)
+                module.scale = exact
             module.set_processor(safe_fp16.SafeAttnProcessor())
             attention += 1
     print("Attention-Schichten umgestellt:", attention)
